@@ -1,20 +1,22 @@
 import type { Product } from "@/types/product";
+import { prisma } from "@/lib/prisma";
 import { ProductCatalog } from "@/components/product/ProductCatalog";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorRetry } from "@/components/ui/ErrorRetry";
 
 export default async function HomePage() {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-
-  let products: Product[] = [];
+  let products: Product[] | null = null;
   let error: string | null = null;
 
   try {
-    const res = await fetch(`${baseUrl}/api/products`);
-    if (!res.ok) throw new Error("Failed to fetch");
-    const data = (await res.json()) as { products: Product[] };
-    products = data.products;
+    const rows = await prisma.product.findMany({
+      orderBy: { name: "asc" },
+    });
+    products = rows.map((p) => ({
+      ...p,
+      price: p.price.toString(),
+    }));
   } catch {
-    error = "Failed to fetch products.";
+    error = "Unable to load products.";
   }
 
   return (
@@ -28,10 +30,10 @@ export default async function HomePage() {
         </p>
       </section>
 
-      {error && !products.length ? (
-        <EmptyState title="Failed to load products." description={error} />
-      ) : products.length === 0 ? (
-        <EmptyState />
+      {error ? (
+        <ErrorRetry message={error} />
+      ) : !products || products.length === 0 ? (
+        <ErrorRetry message="No products found. Please seed the database." />
       ) : (
         <ProductCatalog products={products} />
       )}

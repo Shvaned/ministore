@@ -11,7 +11,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { toast } from "sonner";
 import { CartItemRow } from "./CartItem";
 import { CartSummary } from "./CartSummary";
-import { OrderConfirmation } from "./OrderConfirmation";
+import { CheckoutOverlay } from "./CheckoutOverlay";
+import { RecentOrders, saveOrder, type RecentOrder } from "./RecentOrders";
 
 interface CartProps {
   productsById: Map<number, Product>;
@@ -20,7 +21,7 @@ interface CartProps {
 type CheckoutState =
   | { phase: "idle" }
   | { phase: "loading" }
-  | { phase: "success"; orderId: number; itemCount: number; total: number }
+  | { phase: "success"; orderId: number; itemCount: number; total: number; items: { name: string; quantity: number; price: number }[] }
   | { phase: "error"; message: string; items: OrderErrorItem[] };
 
 export function Cart({ productsById }: CartProps) {
@@ -28,6 +29,7 @@ export function Cart({ productsById }: CartProps) {
     useCart();
   const router = useRouter();
   const [checkout, setCheckout] = useState<CheckoutState>({ phase: "idle" });
+  const [viewOrder, setViewOrder] = useState<RecentOrder | null>(null);
 
   const cartProducts = items
     .map((item) => ({
@@ -83,11 +85,26 @@ export function Cart({ productsById }: CartProps) {
         message: string;
       };
 
+      const orderItems = cartProducts.map(({ item, product }) => ({
+        name: product.name,
+        quantity: item.quantity,
+        price: Number(product.price),
+      }));
+
+      saveOrder({
+        orderId: data.orderId,
+        itemCount: totalItems,
+        total: subtotal,
+        items: orderItems,
+        createdAt: new Date().toISOString(),
+      });
+
       setCheckout({
         phase: "success",
         orderId: data.orderId,
         itemCount: totalItems,
         total: subtotal,
+        items: orderItems,
       });
 
       clearCart();
@@ -97,105 +114,122 @@ export function Cart({ productsById }: CartProps) {
       toast.error("Failed to connect. Please try again.");
       setCheckout({ phase: "idle" });
     }
-  }, [items, checkout.phase, clearCart, totalItems, subtotal, router]);
+  }, [items, checkout.phase, clearCart, totalItems, subtotal, router, cartProducts]);
 
   function getOrderedProductName(productId: number): string {
     return productsById.get(productId)?.name ?? `Product #${productId}`;
   }
 
-  if (checkout.phase === "success") {
+  if (items.length === 0 && checkout.phase !== "success") {
     return (
-      <OrderConfirmation
-        orderId={checkout.orderId}
-        itemCount={checkout.itemCount}
-        total={checkout.total}
-      />
-    );
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="rounded-xl border border-neutral-200 bg-white shadow-sm">
-        <EmptyState
-          title="Your cart is empty."
-          description="Browse products to get started."
-          icon={<ShoppingCart size={40} strokeWidth={1.5} />}
-          className="min-h-0 py-10"
-        />
-      </div>
+      <>
+        <div className="rounded-xl border border-neutral-200 bg-white shadow-sm">
+          <EmptyState
+            title="Your cart is empty."
+            description="Browse products to get started."
+            icon={<ShoppingCart size={40} strokeWidth={1.5} />}
+            className="min-h-0 py-10"
+          />
+        </div>
+        <RecentOrders onView={setViewOrder} />
+      </>
     );
   }
 
   const isLoading = checkout.phase === "loading";
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-neutral-900">Shopping Cart</h2>
-        <button
-          onClick={() => {
-            clearCart();
-            setCheckout({ phase: "idle" });
-            toast.success("Cart cleared.");
-          }}
-          className="text-xs text-neutral-500 transition-colors hover:text-red-500"
-        >
-          Clear
-        </button>
+    <>
+      <div className="rounded-xl border border-neutral-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3">
+          <h2 className="text-sm font-semibold text-neutral-900">Shopping Cart</h2>
+          <button
+            onClick={() => {
+              clearCart();
+              setCheckout({ phase: "idle" });
+              toast.success("Cart cleared.");
+            }}
+            className="text-xs text-neutral-500 transition-colors hover:text-red-500"
+          >
+            Clear
+          </button>
+        </div>
+
+        {checkout.phase === "error" && (
+          <div className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
+            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-red-800">
+              <AlertTriangle size={16} />
+              {checkout.message}
+            </div>
+            <ul className="space-y-1">
+              {checkout.items.map((item) => (
+                <li key={item.productId} className="text-xs text-red-700">
+                  <span className="font-medium">
+                    {getOrderedProductName(item.productId)}
+                  </span>
+                  {" — "}
+                  Requested: {item.requested}, Available: {item.available}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="px-5">
+          {cartProducts.map(({ item, product }) => (
+            <CartItemRow
+              key={item.productId}
+              product={product}
+              quantity={item.quantity}
+              onIncrease={() => {
+                if (item.quantity < product.stock) {
+                  increaseQuantity(item.productId);
+                }
+              }}
+              onDecrease={() => decreaseQuantity(item.productId)}
+              onRemove={() => {
+                removeItem(item.productId);
+                toast.success("Removed from cart.");
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="space-y-3 px-5 pb-5">
+          <CartSummary subtotal={subtotal} />
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={isLoading}
+            onClick={handleCheckout}
+            className="w-full"
+          >
+            {isLoading ? "Placing Order..." : "Checkout"}
+          </Button>
+        </div>
       </div>
 
-      {checkout.phase === "error" && (
-        <div className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 p-3">
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-red-800">
-            <AlertTriangle size={16} />
-            {checkout.message}
-          </div>
-          <ul className="space-y-1">
-            {checkout.items.map((item) => (
-              <li key={item.productId} className="text-xs text-red-700">
-                <span className="font-medium">
-                  {getOrderedProductName(item.productId)}
-                </span>
-                {" — "}
-                Requested: {item.requested}, Available: {item.available}
-              </li>
-            ))}
-          </ul>
-        </div>
+      <RecentOrders onView={setViewOrder} />
+
+      {checkout.phase === "success" && (
+        <CheckoutOverlay
+          orderId={checkout.orderId}
+          items={checkout.items}
+          total={checkout.total}
+          createdAt={new Date().toISOString()}
+          onClose={() => setCheckout({ phase: "idle" })}
+        />
       )}
 
-      <div className="px-5">
-        {cartProducts.map(({ item, product }) => (
-          <CartItemRow
-            key={item.productId}
-            product={product}
-            quantity={item.quantity}
-            onIncrease={() => {
-              if (item.quantity < product.stock) {
-                increaseQuantity(item.productId);
-              }
-            }}
-            onDecrease={() => decreaseQuantity(item.productId)}
-            onRemove={() => {
-              removeItem(item.productId);
-              toast.success("Removed from cart.");
-            }}
-          />
-        ))}
-      </div>
-
-      <div className="space-y-3 px-5 pb-5">
-        <CartSummary subtotal={subtotal} />
-        <Button
-          variant="primary"
-          size="lg"
-          disabled={isLoading}
-          onClick={handleCheckout}
-          className="w-full"
-        >
-          {isLoading ? "Placing Order..." : "Checkout"}
-        </Button>
-      </div>
-    </div>
+      {viewOrder && (
+        <CheckoutOverlay
+          orderId={viewOrder.orderId}
+          items={viewOrder.items}
+          total={viewOrder.total}
+          createdAt={viewOrder.createdAt}
+          onClose={() => setViewOrder(null)}
+        />
+      )}
+    </>
   );
 }

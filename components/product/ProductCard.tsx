@@ -10,9 +10,10 @@ import { StockBadge } from "./StockBadge";
 
 interface ProductCardProps {
   product: Product;
+  onSelect: (product: Product) => void;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, onSelect }: ProductCardProps) {
   const { items, addItem, updateQuantity } = useCart();
 
   const cartItem = items.find((i) => i.productId === product.id);
@@ -20,14 +21,26 @@ export function ProductCard({ product }: ProductCardProps) {
   const atMax = cartQuantity >= product.stock;
   const outOfStock = product.stock === 0;
 
-  function handleAddToCart() {
+  function handleAddToCart(e: React.MouseEvent) {
+    e.stopPropagation();
     if (atMax) return;
     addItem(product.id);
     toast.success("Added to cart.");
   }
 
   return (
-    <Card className="flex flex-col p-5">
+    <Card
+      className="flex cursor-pointer flex-col p-5"
+      onClick={() => onSelect(product)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(product);
+        }
+      }}
+    >
       <CategoryBadge category={product.category} className="mb-3" />
 
       <h3 className="mb-3 line-clamp-2 text-base font-semibold leading-snug text-neutral-900">
@@ -38,19 +51,28 @@ export function ProductCard({ product }: ProductCardProps) {
         {formatPrice(product.price)}
       </p>
 
-      <StockBadge stock={product.stock} className="mb-5" />
+      <div className="mb-3">
+        <StockBadge stock={product.stock} />
+      </div>
+
+      {product.stock > 0 && product.stock <= 5 && (
+        <p className="mb-4 text-xs font-medium text-amber-600">
+          Selling fast — Secure yours before it sells out.
+        </p>
+      )}
 
       <div className="mt-auto border-t border-neutral-100 pt-4">
         {outOfStock ? (
           <button
             disabled
+            onClick={(e) => e.stopPropagation()}
             aria-label={`${product.name} is out of stock`}
             className="h-11 w-full rounded-lg border border-red-200 bg-red-50 text-sm font-medium text-red-600 opacity-70"
           >
             Out of Stock
           </button>
         ) : cartQuantity > 0 ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => {
                 if (cartQuantity <= 1) return;

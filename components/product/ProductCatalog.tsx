@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import type { Product } from "@/types/product";
 import { FiltersBar } from "@/components/filters/FiltersBar";
 import { ProductGrid } from "./ProductGrid";
+import { ProductDetailModal } from "./ProductDetailModal";
 import { Cart } from "@/components/cart/Cart";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
@@ -33,6 +34,7 @@ export function ProductCatalog({ products }: ProductCatalogProps) {
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   const productsById = useMemo(() => {
     const map = new Map<number, Product>();
@@ -151,13 +153,28 @@ export function ProductCatalog({ products }: ProductCatalogProps) {
             }
           />
         ) : (
-          <ProductGrid products={filteredProducts} />
+          <ProductGrid products={filteredProducts} onSelect={setSelectedProduct} />
         )}
       </div>
 
       <div className="xl:sticky xl:top-20 xl:w-80 xl:flex-shrink-0">
         <Cart productsById={productsById} />
       </div>
+
+      {selectedProduct && (
+        <ProductDetailModal
+          product={selectedProduct}
+          relatedProducts={products
+            .filter(
+              (p) =>
+                p.category === selectedProduct.category &&
+                p.id !== selectedProduct.id
+            )
+            .slice(0, 3)}
+          onSelectProduct={setSelectedProduct}
+          onClose={() => setSelectedProduct(null)}
+        />
+      )}
     </div>
   );
 }

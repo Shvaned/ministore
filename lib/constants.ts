@@ -17,3 +17,12 @@ export const CATEGORY_COLORS: Record<string, string> = {
   Disposables: "bg-orange-50 text-orange-700 border-orange-200",
   Instruments: "bg-slate-50 text-slate-700 border-slate-200",
 };
+
+export const CATEGORY_HERO_COLORS: Record<string, string> = {
+  Restoratives: "bg-blue-50",
+  Endodontics: "bg-purple-50",
+  Orthodontics: "bg-indigo-50",
+  Equipment: "bg-emerald-50",
+  Disposables: "bg-orange-50",
+  Instruments: "bg-slate-100",
+};
